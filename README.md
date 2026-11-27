@@ -125,7 +125,7 @@ The service exposes account, device pairing, GPS, Theft Mode, security event, da
 
 The Express app exports a Vercel-compatible handler. Static assets are served from `public/`; authenticated customer and admin HTML is kept in private server modules and passes through server-side role checks. Production API requests require persistent MongoDB and fail clearly if it is unavailable instead of falling back to temporary memory.
 
-1. Import `metrixit3-cmd/safeguard` into a Vercel project with the repository root as the project root. Vercel detects the Express app in `server.mjs`.
+
 2. Add `MONGODB_URI` using a MongoDB Atlas connection string. Allow the Vercel function to reach the Atlas cluster and keep the database username/password private.
 3. Add `JWT_SECRET` as a randomly generated secret with at least 32 characters. Add `ADMIN_EMAILS` with the administrator email. Set `ADMIN_BOOTSTRAP_SECRET` only while creating the first administrator, then remove it.
 4. For Google sign-in, configure `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET`, and `APP_BASE_URL` to the exact deployment origin. Register `${APP_BASE_URL}/api/auth/google/callback` in the OAuth client's authorized redirect URIs.
