@@ -1,7 +1,158 @@
 
+import { useState } from 'react';
 import './App.css';
+import { loginUser, apiRequest } from './api';
 
 function App() {
+  const [email, setEmail] = useState('');
+  const [password, setPassword] = useState('');
+  const [loading, setLoading] = useState(false);
+  const [error, setError] = useState('');
+  const [deviceError, setDeviceError] = useState('');
+  const [user, setUser] = useState(null);
+  const [devices, setDevices] = useState([]);
+  const [showAddForm, setShowAddForm] = useState(false);
+const [deviceName, setDeviceName] = useState('');
+const [platform, setPlatform] = useState('android');
+const [deviceIdentifier, setDeviceIdentifier] = useState('');
+const [consentGiven, setConsentGiven] = useState(false);
+const [addError, setAddError] = useState('');
+const [adding, setAdding] = useState(false);
+
+  async function loadDevices() {
+    setDeviceError('');
+
+    try {
+      const data = await apiRequest('/devices/my-devices');
+      setDevices(data.devices || []);
+    } catch (err) {
+      setDeviceError(err.message);
+    }
+  }
+
+  async function handleLogin(event) {
+    event.preventDefault();
+    setLoading(true);
+    setError('');
+
+    try {
+      const data = await loginUser(email, password);
+
+      localStorage.setItem('safeguardToken', data.token);
+      setUser(data.user);
+
+      await loadDevices();
+    } catch (err) {
+      setError(err.message);
+    } finally {
+      setLoading(false);
+    }
+  }
+
+  async function updateDeviceStatus(deviceId, status) {
+    try {
+      await apiRequest(`/devices/${deviceId}/status`, {
+        method: 'PATCH',
+        body: JSON.stringify({ status }),
+      });
+
+      await loadDevices();
+    } catch (err) {
+      setDeviceError(err.message);
+    }
+  }
+
+
+
+async function handleAddDevice(event) {
+  event.preventDefault();
+  setAddError('');
+
+  if (!consentGiven) {
+    setAddError('Please provide consent before registering your device.');
+    return;
+  }
+
+  setAdding(true);
+
+  try {
+    await apiRequest('/devices/register', {
+      method: 'POST',
+      body: JSON.stringify({
+        deviceName,
+        platform,
+        deviceIdentifier,
+        consentGiven: true,
+      }),
+    });
+
+    setDeviceName('');
+    setPlatform('android');
+    setDeviceIdentifier('');
+    setConsentGiven(false);
+    setShowAddForm(false);
+
+    await loadDevices();
+  } catch (err) {
+    setAddError(err.message);
+  } finally {
+    setAdding(false);
+  }
+}
+
+
+  function handleLogout() {
+    localStorage.removeItem('safeguardToken');
+    setUser(null);
+    setDevices([]);
+    setPassword('');
+  }
+
+  if (!user) {
+    return (
+      <div className="login-page">
+        <form className="login-card" onSubmit={handleLogin}>
+          <h1>SafeGuard<span>.</span></h1>
+          <p>Welcome back. Sign in to protect your devices.</p>
+
+          <label>Email address</label>
+          <input
+            type="email"
+            placeholder="Enter your email"
+            value={email}
+            onChange={(e) => setEmail(e.target.value)}
+            required
+          />
+
+          <label>Password</label>
+          <input
+            type="password"
+            placeholder="Enter your password"
+            value={password}
+            onChange={(e) => setPassword(e.target.value)}
+            required
+          />
+
+          {error && <p className="error-message">{error}</p>}
+
+          <button type="submit" disabled={loading}>
+            {loading ? 'Signing in...' : 'Sign In'}
+          </button>
+
+          <small>SafeGuard Security · Your safety, our priority.</small>
+        </form>
+      </div>
+    );
+  }
+
+  const totalDevices = devices.length;
+  const activeDevices = devices.filter(
+    (device) => device.status === 'active'
+  ).length;
+  const lostDevices = devices.filter(
+    (device) => device.status === 'lost'
+  ).length;
+
   return (
     <div className="dashboard">
       <aside className="sidebar">
@@ -11,7 +162,6 @@ function App() {
           <a className="active" href="#overview">Overview</a>
           <a href="#devices">My Devices</a>
           <a href="#security">Security</a>
-          <a href="#account">My Account</a>
         </nav>
 
         <div className="sidebar-bottom">
@@ -24,9 +174,11 @@ function App() {
         <header className="topbar">
           <div>
             <h2>Dashboard</h2>
-            <p>Welcome back to SafeGuard.</p>
+            <p>Welcome back, {user.name}.</p>
           </div>
-          <div className="profile">SG</div>
+          <div className="profile">
+            {user.name?.charAt(0).toUpperCase()}
+          </div>
         </header>
 
         <section className="welcome-card" id="overview">
@@ -40,19 +192,19 @@ function App() {
         <section className="stats">
           <div className="stat-card">
             <p>Total Devices</p>
-            <h2>1</h2>
+            <h2>{totalDevices}</h2>
             <span>Registered devices</span>
           </div>
 
           <div className="stat-card">
             <p>Active Devices</p>
-            <h2>1</h2>
+            <h2>{activeDevices}</h2>
             <span>Currently active</span>
           </div>
 
           <div className="stat-card">
             <p>Lost Devices</p>
-            <h2>0</h2>
+            <h2>{lostDevices}</h2>
             <span>Reported lost</span>
           </div>
         </section>
@@ -63,30 +215,63 @@ function App() {
               <h2>My Devices</h2>
               <p>Devices registered to your account.</p>
             </div>
-            <button type="button">+ Add Device</button>
           </div>
 
-          <div className="device-card">
-            <div className="device-icon">📱</div>
-            <div className="device-info">
-              <h3>My Android Phone</h3>
-              <p>Android device</p>
+          {deviceError && (
+            <p className="error-message">{deviceError}</p>
+          )}
+
+          {devices.length === 0 ? (
+            <div className="empty-state">
+              <p>No devices registered yet.</p>
             </div>
-            <span className="status">Active</span>
-          </div>
+          ) : (
+            devices.map((device) => (
+              <div className="device-card" key={device._id}>
+                <div className="device-icon">📱</div>
+
+                <div className="device-info">
+                  <h3>{device.deviceName}</h3>
+                  <p>{device.platform}</p>
+                </div>
+
+                <span className={`status ${device.status}`}>
+                  {device.status}
+                </span>
+
+                {device.status === 'lost' ? (
+                  <button
+                    className="device-action"
+                    onClick={() => updateDeviceStatus(device._id, 'active')}
+                  >
+                    Mark Active
+                  </button>
+                ) : (
+                  <button
+                    className="device-action lost-action"
+                    onClick={() => updateDeviceStatus(device._id, 'lost')}
+                  >
+                    Report Lost
+                  </button>
+                )}
+              </div>
+            ))
+          )}
         </section>
 
         <section className="security-section" id="security">
           <h2>Security Overview</h2>
-          <p>Your SafeGuard account is ready. Keep your account credentials private.</p>
+          <p>Signed in as {user.email}.</p>
+          <p>Your device information is loaded from your SafeGuard account.</p>
         </section>
 
-        <footer id="account">
-          SafeGuard © 2026. Protecting what matters.
-        </footer>
+        <button className="logout-button" onClick={handleLogout}>
+          Sign Out
+        </button>
       </main>
     </div>
   );
 }
 
 export default App;
+
